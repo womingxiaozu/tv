@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,10 +31,14 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -59,13 +65,17 @@ fun PlayerScreen(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val focusRequester = remember { FocusRequester() }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var isBuffering by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var osdHint by remember { mutableStateOf<String?>("$siteName · 左右键快进/退 · 上键切倍速 · 菜单键退出") }
 
     val exoPlayer = remember(streamUrl, headers) {
         val dataSourceFactory = DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(8_000)
+            .setReadTimeoutMs(12_000)
             .setAllowCrossProtocolRedirects(true)
             .apply {
                 if (headers.isNotEmpty()) {
@@ -80,6 +90,8 @@ fun PlayerScreen(
                 /* bufferForPlaybackMs = */ 1_500,
                 /* bufferForPlaybackAfterRebufferMs = */ 3_000
             )
+            .setTargetBufferBytes(64 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
         val renderersFactory = DefaultRenderersFactory(context)
@@ -91,8 +103,13 @@ fun PlayerScreen(
             .build()
             .apply {
                 addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        isBuffering = playbackState == Player.STATE_BUFFERING
+                    }
+
                     override fun onPlayerError(error: PlaybackException) {
-                        errorText = "播放失败 (${error.errorCodeName})，可能是防盗链或格式不支持"
+                        isBuffering = false
+                        errorText = "播放失败 (${error.errorCodeName})，可能是防盗链或网络超时"
                     }
                 })
                 setMediaItem(MediaItem.fromUri(streamUrl))
@@ -112,8 +129,17 @@ fun PlayerScreen(
         focusRequester.requestFocus()
     }
 
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> exoPlayer.pause()
+                Lifecycle.Event.ON_RESUME -> if (errorText == null) exoPlayer.play()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             exoPlayer.release()
         }
     }
@@ -132,17 +158,17 @@ fun PlayerScreen(
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (keyEvent.nativeKeyEvent.keyCode) {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        val dur = exoPlayer.duration.coerceAtLeast(0L)
-                        val target = (exoPlayer.currentPosition + 10_000L).let {
-                            if (dur > 0) it.coerceAtMost(dur) else it
-                        }
+                        val dur = exoPlayer.duration
+                        val rawTarget = exoPlayer.currentPosition + 10_000L
+                        val target = if (dur != C.TIME_UNSET && dur > 0) rawTarget.coerceAtMost(dur) else rawTarget
                         exoPlayer.seekTo(target)
-                        osdHint = "快进 +10s"
+                        osdHint = "快进 +10s (${formatTime(target)})"
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
-                        osdHint = "快退 -10s"
+                        val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                        exoPlayer.seekTo(target)
+                        osdHint = "快退 -10s (${formatTime(target)})"
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
@@ -181,6 +207,29 @@ fun PlayerScreen(
             }
         )
 
+        if (isBuffering && errorText == null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .background(Color(0xAA0F172A), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(
+                    color = Color(0xFF38BDF8),
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = "正在缓冲视频流...",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
         val currentHint = osdHint
         if (currentHint != null && errorText == null) {
             Box(
@@ -218,6 +267,7 @@ fun PlayerScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = {
                             errorText = null
+                            isBuffering = true
                             exoPlayer.prepare()
                             exoPlayer.play()
                         }) {
@@ -230,5 +280,17 @@ fun PlayerScreen(
                 }
             }
         }
+    }
+}
+
+private fun formatTime(ms: Long): String {
+    val totalSeconds = (ms / 1000).coerceAtLeast(0)
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%02d:%02d".format(minutes, seconds)
     }
 }

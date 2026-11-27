@@ -1,5 +1,6 @@
 package com.zhuiju.tv.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
 import androidx.tv.material3.Button
+import androidx.tv.material3.Border
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -163,16 +166,22 @@ private fun SiteCard(
         else -> "● 未检测" to Color(0xFF94A3B8)
     }
 
+    val isNativeSupported = site.url.contains("tv.lxyy.club", ignoreCase = true)
+
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
         colors = CardDefaults.colors(
-            containerColor = Color(0xFF1E293B),
+            containerColor = if (isNativeSupported) Color(0xFF172554) else Color(0xFF1E293B),
             focusedContainerColor = Color(0xFF2563EB)
+        ),
+        border = CardDefaults.border(
+            border = if (isNativeSupported) Border(BorderStroke(1.5.dp, Color(0xFF38BDF8))) else Border.None,
+            focusedBorder = Border(BorderStroke(2.5.dp, Color(0xFF7DD3FC)))
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .height(142.dp)
+            .height(144.dp)
     ) {
         Column(
             modifier = Modifier

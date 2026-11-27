@@ -1,6 +1,7 @@
 package com.zhuiju.tv.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -27,6 +28,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
@@ -49,6 +53,7 @@ import com.zhuiju.tv.data.LxyyClubClient
 import com.zhuiju.tv.data.LxyyRankingItem
 import com.zhuiju.tv.data.LxyyVodDetail
 import com.zhuiju.tv.data.LxyyVodItem
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -62,24 +67,39 @@ fun LxyyNativeScreen(
 
     var keyword by remember { mutableStateOf("") }
     var trending by remember { mutableStateOf<List<LxyyRankingItem>>(emptyList()) }
-    var searchResults by remember { mutableStateOf<List<LxyyVodItem>>(emptyList()) }
+    val searchResults = remember { mutableStateListOf<LxyyVodItem>() }
     var selectedDetail by remember { mutableStateOf<LxyyVodDetail?>(null) }
-    var isLoading by remember { mutableStateOf(false) }
+    var isSearching by remember { mutableStateOf(false) }
+    var isDetailLoading by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var activeSearchJob by remember { mutableStateOf<Job?>(null) }
 
     fun runSearch(query: String) {
         val q = query.trim()
         if (q.isEmpty()) return
         keyword = q
         selectedDetail = null
-        scope.launch {
-            isLoading = true
-            statusMessage = null
-            val res = client.search(q)
-            searchResults = res
-            isLoading = false
-            if (res.isEmpty()) {
-                statusMessage = "未找到 \"$q\" 的直连资源，可尝试其他关键词或切换网页版"
+        activeSearchJob?.cancel()
+        searchResults.clear()
+        statusMessage = null
+
+        activeSearchJob = scope.launch {
+            isSearching = true
+            try {
+                val seenKeys = HashSet<String>()
+                client.searchStream(q).collect { batch ->
+                    for (item in batch) {
+                        val key = "${item.source}-${item.id}"
+                        if (seenKeys.add(key)) {
+                            searchResults.add(item)
+                        }
+                    }
+                }
+                if (searchResults.isEmpty()) {
+                    statusMessage = "未找到 \"$q\" 的直连资源，可尝试更换关键词"
+                }
+            } finally {
+                isSearching = false
             }
         }
     }
@@ -95,6 +115,7 @@ fun LxyyNativeScreen(
         if (selectedDetail != null) {
             selectedDetail = null
         } else {
+            activeSearchJob?.cancel()
             onExit()
         }
     }
@@ -113,24 +134,47 @@ fun LxyyNativeScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Button(onClick = {
-                    if (selectedDetail != null) selectedDetail = null else onExit()
+                    if (selectedDetail != null) {
+                        selectedDetail = null
+                    } else {
+                        activeSearchJob?.cancel()
+                        onExit()
+                    }
                 }) {
                     Text(if (selectedDetail != null) "← 返回结果" else "← 返回首页")
                 }
                 Column {
                     Text(
-                        text = "洛雪TV · 方案B纯原生直连",
+                        text = "洛雪TV · 纯原生直连",
                         color = Color.White,
-                        fontSize = 22.sp,
+                        fontSize = 23.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "直连解析 mj(4K60帧) / 360zy / jl / ikun / dytt，免网页直接硬解播放",
+                        text = "流式并发聚合 mj(4K60帧) / 360zy / jl / ikun / dytt，先到先显",
                         color = Color(0xFF94A3B8),
                         fontSize = 12.sp
+                    )
+                }
+            }
+
+            if (isSearching || isDetailLoading) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = Color(0xFF38BDF8),
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (isDetailLoading) "解析剧集中..." else "搜索中 (${searchResults.size})",
+                        color = Color(0xFF38BDF8),
+                        fontSize = 13.sp
                     )
                 }
             }
@@ -162,8 +206,8 @@ fun LxyyNativeScreen(
                 modifier = Modifier.weight(1f)
             )
 
-            Button(onClick = { runSearch(keyword) }, enabled = !isLoading) {
-                Text(if (isLoading) "搜索中..." else "搜索")
+            Button(onClick = { runSearch(keyword) }) {
+                Text("搜索")
             }
         }
 
@@ -179,11 +223,12 @@ fun LxyyNativeScreen(
             ) {
                 Text("今日热榜:", color = Color(0xFF94A3B8), fontSize = 13.sp)
                 trending.forEach { item ->
+                    val isCurrent = item.title == keyword
                     Button(
                         onClick = { runSearch(item.title) },
                         colors = ButtonDefaults.colors(
-                            containerColor = Color(0xFF1E293B),
-                            focusedContainerColor = Color(0xFF2563EB)
+                            containerColor = if (isCurrent) Color(0xFF2563EB) else Color(0xFF1E293B),
+                            focusedContainerColor = Color(0xFF3B82F6)
                         )
                     ) {
                         Text(item.title, fontSize = 12.sp)
@@ -194,7 +239,7 @@ fun LxyyNativeScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        if (isLoading) {
+        if (isDetailLoading || (isSearching && searchResults.isEmpty())) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Color(0xFF38BDF8))
             }
@@ -206,7 +251,7 @@ fun LxyyNativeScreen(
                     onPlayStream("${detail.name} · $epName", url)
                 }
             )
-        } else if (statusMessage != null) {
+        } else if (statusMessage != null && searchResults.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(text = statusMessage!!, color = Color(0xFFFBBF24), fontSize = 15.sp)
             }
@@ -226,10 +271,10 @@ fun LxyyNativeScreen(
                     Card(
                         onClick = {
                             scope.launch {
-                                isLoading = true
+                                isDetailLoading = true
                                 statusMessage = null
                                 val detail = client.fetchDetail(vod.source, vod.id)
-                                isLoading = false
+                                isDetailLoading = false
                                 if (detail != null && detail.groups.isNotEmpty()) {
                                     selectedDetail = detail
                                 } else {
@@ -241,9 +286,12 @@ fun LxyyNativeScreen(
                             containerColor = Color(0xFF1E293B),
                             focusedContainerColor = Color(0xFF2563EB)
                         ),
+                        border = CardDefaults.border(
+                            focusedBorder = Border(BorderStroke(2.dp, Color(0xFF7DD3FC)))
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(126.dp)
+                            .height(128.dp)
                     ) {
                         Column(
                             modifier = Modifier
@@ -295,7 +343,8 @@ private fun DetailEpisodesPanel(
     detail: LxyyVodDetail,
     onPlayEpisode: (epName: String, url: String) -> Unit
 ) {
-    val firstGroup = detail.groups.firstOrNull() ?: return
+    var selectedGroupIndex by remember(detail) { mutableIntStateOf(0) }
+    val activeGroup = detail.groups.getOrNull(selectedGroupIndex) ?: return
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
@@ -325,14 +374,37 @@ private fun DetailEpisodesPanel(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "选集直连播放（线路: ${firstGroup.group} · 共 ${firstGroup.episodes.size} 集）",
-            color = Color(0xFF4ADE80),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Line / group switcher when multiple groups exist
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "线路 (${activeGroup.episodes.size} 集):",
+                color = Color(0xFF4ADE80),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            detail.groups.forEachIndexed { idx, group ->
+                val selected = idx == selectedGroupIndex
+                Button(
+                    onClick = { selectedGroupIndex = idx },
+                    colors = ButtonDefaults.colors(
+                        containerColor = if (selected) Color(0xFF2563EB) else Color(0xFF1E293B),
+                        focusedContainerColor = Color(0xFF3B82F6)
+                    )
+                ) {
+                    Text(group.group.ifBlank { "线路 ${idx + 1}" }, fontSize = 12.sp)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(6),
@@ -341,7 +413,10 @@ private fun DetailEpisodesPanel(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            items(firstGroup.episodes) { ep ->
+            items(
+                items = activeGroup.episodes,
+                key = { "${selectedGroupIndex}-${it.name}-${it.url}" }
+            ) { ep ->
                 Button(
                     onClick = { onPlayEpisode(ep.name, ep.url) },
                     modifier = Modifier.fillMaxWidth()

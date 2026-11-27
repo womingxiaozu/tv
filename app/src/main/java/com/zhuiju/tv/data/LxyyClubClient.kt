@@ -1,18 +1,18 @@
 package com.zhuiju.tv.data
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.Request
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 
 @Serializable
 data class LxyyRankingResponse(
@@ -154,27 +154,40 @@ object LxyyParser {
 class LxyyClubClient {
 
     private val baseUrl = "https://tv.lxyy.club"
-    // Direct .m3u8 MacCMS sources exposed by tv.lxyy.club
+    // Ordered by quality/speed; each source streams results independently
     private val directSources = listOf("mj", "360zy", "jl", "ik", "dytt")
+
+    // Fast-fail client for interactive search so one slow source never blocks UI
+    private val fastClient = NetworkClient.okHttp.newBuilder()
+        .callTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .build()
 
     suspend fun fetchTrending(): List<LxyyRankingItem> = withContext(Dispatchers.IO) {
         val raw = getText("$baseUrl/api/ranking.php") ?: return@withContext emptyList()
         LxyyParser.parseRanking(raw).take(12)
     }
 
-    suspend fun search(keyword: String): List<LxyyVodItem> = withContext(Dispatchers.IO) {
+    /**
+     * Streams search results per source as soon as each source responds,
+     * avoiding waiting for the slowest source.
+     */
+    fun searchStream(keyword: String): Flow<List<LxyyVodItem>> = channelFlow {
         val trimmed = keyword.trim()
-        if (trimmed.isEmpty()) return@withContext emptyList()
+        if (trimmed.isEmpty()) return@channelFlow
         val encoded = URLEncoder.encode(trimmed, "UTF-8")
 
-        coroutineScope {
-            directSources.map { source ->
-                async {
-                    val url = "$baseUrl/api/proxy.php?action=search&source=$source&wd=$encoded"
-                    val raw = getText(url) ?: return@async emptyList()
-                    LxyyParser.parseSearch(raw)
+        for (source in directSources) {
+            launch(Dispatchers.IO) {
+                val url = "$baseUrl/api/proxy.php?action=search&source=$source&wd=$encoded"
+                val raw = getText(url)
+                if (raw != null) {
+                    val items = LxyyParser.parseSearch(raw)
+                    if (items.isNotEmpty()) {
+                        send(items)
+                    }
                 }
-            }.awaitAll().flatten()
+            }
         }
     }
 
@@ -191,7 +204,7 @@ class LxyyClubClient {
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .header("Referer", "$baseUrl/")
                 .build()
-            NetworkClient.okHttp.newCall(request).execute().use { resp ->
+            fastClient.newCall(request).execute().use { resp ->
                 if (resp.isSuccessful) resp.body?.string() else null
             }
         } catch (_: Exception) {
