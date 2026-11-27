@@ -226,6 +226,16 @@ private fun SiteCard(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
+                    if (site.url.contains("tv.lxyy.club", ignoreCase = true)) {
+                        Text(
+                            text = "原生直连",
+                            color = Color(0xFF7DD3FC),
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .background(Color(0x440284C7), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
                     if (site.needsProxy) {
                         Text(
                             text = "需梯子",

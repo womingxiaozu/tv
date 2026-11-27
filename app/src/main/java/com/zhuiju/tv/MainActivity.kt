@@ -14,15 +14,18 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 import com.zhuiju.tv.data.OnlineVideoSite
 import com.zhuiju.tv.ui.HomeScreen
+import com.zhuiju.tv.ui.LxyyNativeScreen
 import com.zhuiju.tv.ui.MainViewModel
 import com.zhuiju.tv.ui.PlayerScreen
 import com.zhuiju.tv.ui.WebBrowserScreen
 
 sealed interface ScreenRoute {
     data object Home : ScreenRoute
+    data class LxyyNative(val site: OnlineVideoSite) : ScreenRoute
     data class Browser(val site: OnlineVideoSite) : ScreenRoute
     data class Player(
-        val site: OnlineVideoSite,
+        val returnRoute: ScreenRoute,
+        val title: String,
         val streamUrl: String,
         val headers: Map<String, String>
     ) : ScreenRoute
@@ -47,9 +50,28 @@ class MainActivity : ComponentActivity() {
                             onSelectFilter = { filter -> mainViewModel.selectFilter(filter) },
                             onSelectSite = { site ->
                                 mainViewModel.recordVisit(site.id)
-                                route = ScreenRoute.Browser(site)
+                                route = if (site.url.contains("tv.lxyy.club", ignoreCase = true)) {
+                                    ScreenRoute.LxyyNative(site)
+                                } else {
+                                    ScreenRoute.Browser(site)
+                                }
                             },
                             onToggleFavorite = { site -> mainViewModel.toggleFavorite(site.id) }
+                        )
+                    }
+
+                    is ScreenRoute.LxyyNative -> {
+                        LxyyNativeScreen(
+                            onPlayStream = { title, streamUrl ->
+                                route = ScreenRoute.Player(
+                                    returnRoute = current,
+                                    title = title,
+                                    streamUrl = streamUrl,
+                                    headers = emptyMap()
+                                )
+                            },
+                            onFallbackToWeb = { route = ScreenRoute.Browser(current.site) },
+                            onExit = { route = ScreenRoute.Home }
                         )
                     }
 
@@ -59,7 +81,12 @@ class MainActivity : ComponentActivity() {
                             isFavorite = current.site.id in uiState.favoriteIds,
                             onToggleFavorite = { mainViewModel.toggleFavorite(current.site.id) },
                             onPlayStream = { streamUrl, headers ->
-                                route = ScreenRoute.Player(current.site, streamUrl, headers)
+                                route = ScreenRoute.Player(
+                                    returnRoute = current,
+                                    title = current.site.name,
+                                    streamUrl = streamUrl,
+                                    headers = headers
+                                )
                             },
                             onExit = { route = ScreenRoute.Home }
                         )
@@ -67,10 +94,10 @@ class MainActivity : ComponentActivity() {
 
                     is ScreenRoute.Player -> {
                         PlayerScreen(
-                            siteName = current.site.name,
+                            siteName = current.title,
                             streamUrl = current.streamUrl,
                             headers = current.headers,
-                            onExit = { route = ScreenRoute.Browser(current.site) }
+                            onExit = { route = current.returnRoute }
                         )
                     }
                 }
