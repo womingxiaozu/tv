@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.ZhuijuTV" parent="android:Theme.Material.NoActionBar" />
+</resources>
