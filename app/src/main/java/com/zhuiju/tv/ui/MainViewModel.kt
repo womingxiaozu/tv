@@ -107,6 +107,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun showUnsupportedNotice(siteName: String) {
+        _uiState.update {
+            it.copy(errorMessage = "「$siteName」暂未适配纯原生解析规则，目前仅「洛雪TV」支持原生直连")
+        }
+    }
+
     private fun filterSites(
         allSites: List<OnlineVideoSite>,
         filter: SiteFilter,

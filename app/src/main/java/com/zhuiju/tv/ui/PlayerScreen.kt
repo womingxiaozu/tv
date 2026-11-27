@@ -224,7 +224,7 @@ fun PlayerScreen(
                             Text("重试播放")
                         }
                         Button(onClick = onExit) {
-                            Text("返回网页")
+                            Text("返回选集")
                         }
                     }
                 }

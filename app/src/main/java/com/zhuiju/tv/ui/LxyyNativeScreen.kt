@@ -55,7 +55,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun LxyyNativeScreen(
     onPlayStream: (title: String, streamUrl: String) -> Unit,
-    onFallbackToWeb: () -> Unit,
     onExit: () -> Unit
 ) {
     val client = remember { LxyyClubClient() }
@@ -134,10 +133,6 @@ fun LxyyNativeScreen(
                         fontSize = 12.sp
                     )
                 }
-            }
-
-            Button(onClick = onFallbackToWeb) {
-                Text("切换网页版 (方案A)")
             }
         }
 
