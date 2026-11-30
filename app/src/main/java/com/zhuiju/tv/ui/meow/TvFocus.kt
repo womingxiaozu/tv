@@ -51,7 +51,7 @@ fun ProvidePivotScroll(leading: Dp, content: @Composable () -> Unit) {
 suspend fun FocusRequester.requestFocusWithRetry() {
     withFrameNanos { }
     repeat(4) { attempt ->
-        if (runCatching { requestFocus() }.getOrDefault(false)) return
+        if (runCatching { requestFocus(); true }.getOrDefault(false)) return
         if (attempt < 3) delay(60)
     }
 }
@@ -65,6 +65,7 @@ fun Modifier.onBackKey(enabled: Boolean, onBack: () -> Unit): Modifier = onKeyEv
 fun Modifier.tvClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
     clickable(interactionSource = null, indication = null, enabled = enabled, onClick = onClick)
 
+@OptIn(ExperimentalFoundationApi::class)
 fun Modifier.tvClickable(onLongClick: (() -> Unit)?, onClick: () -> Unit): Modifier =
     if (onLongClick == null) {
         tvClickable(onClick = onClick)
