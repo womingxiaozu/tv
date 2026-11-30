@@ -41,6 +41,7 @@ import com.zhuiju.tv.data.OnlineVideoSite
 fun HomeScreen(
     uiState: HomeUiState,
     onRefresh: () -> Unit,
+    onOpenAggregatedSearch: () -> Unit,
     onSelectFilter: (SiteFilter) -> Unit,
     onSelectSite: (OnlineVideoSite) -> Unit,
     onToggleFavorite: (OnlineVideoSite) -> Unit
@@ -71,8 +72,19 @@ fun HomeScreen(
                 )
             }
 
-            Button(onClick = onRefresh, enabled = !uiState.isLoading) {
-                Text(if (uiState.isLoading) "同步中..." else "手动刷新")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onOpenAggregatedSearch,
+                    colors = ButtonDefaults.colors(
+                        containerColor = Color(0xFF2563EB),
+                        focusedContainerColor = Color(0xFF3B82F6)
+                    )
+                ) {
+                    Text("🔍 聚合直连搜片")
+                }
+                Button(onClick = onRefresh, enabled = !uiState.isLoading) {
+                    Text(if (uiState.isLoading) "同步中..." else "手动刷新")
+                }
             }
         }
 
@@ -166,7 +178,8 @@ private fun SiteCard(
         else -> "● 未检测" to Color(0xFF94A3B8)
     }
 
-    val isNativeSupported = site.url.contains("tv.lxyy.club", ignoreCase = true)
+    val isNativeSupported = site.url.contains("tv.lxyy.club", ignoreCase = true) ||
+        site.url.contains("kanmovie.com", ignoreCase = true)
 
     Card(
         onClick = onClick,
@@ -235,7 +248,7 @@ private fun SiteCard(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    if (site.url.contains("tv.lxyy.club", ignoreCase = true)) {
+                    if (isNativeSupported) {
                         Text(
                             text = "原生直连",
                             color = Color(0xFF7DD3FC),

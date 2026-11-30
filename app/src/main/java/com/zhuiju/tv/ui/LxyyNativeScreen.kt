@@ -49,10 +49,11 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
-import com.zhuiju.tv.data.LxyyClubClient
+import com.zhuiju.tv.data.AggregatedVodClient
 import com.zhuiju.tv.data.LxyyRankingItem
-import com.zhuiju.tv.data.LxyyVodDetail
-import com.zhuiju.tv.data.LxyyVodItem
+import com.zhuiju.tv.data.UnifiedVodDetail
+import com.zhuiju.tv.data.UnifiedVodItem
+import com.zhuiju.tv.data.VodProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -62,17 +63,23 @@ fun LxyyNativeScreen(
     onPlayStream: (title: String, streamUrl: String) -> Unit,
     onExit: () -> Unit
 ) {
-    val client = remember { LxyyClubClient() }
+    val client = remember { AggregatedVodClient() }
     val scope = rememberCoroutineScope()
 
     var keyword by remember { mutableStateOf("") }
     var trending by remember { mutableStateOf<List<LxyyRankingItem>>(emptyList()) }
-    val searchResults = remember { mutableStateListOf<LxyyVodItem>() }
-    var selectedDetail by remember { mutableStateOf<LxyyVodDetail?>(null) }
+    val searchResults = remember { mutableStateListOf<UnifiedVodItem>() }
+    var providerFilter by remember { mutableStateOf<VodProvider?>(null) }
+    var selectedDetail by remember { mutableStateOf<UnifiedVodDetail?>(null) }
     var isSearching by remember { mutableStateOf(false) }
     var isDetailLoading by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var activeSearchJob by remember { mutableStateOf<Job?>(null) }
+
+    val filteredResults = remember(searchResults.size, providerFilter) {
+        if (providerFilter == null) searchResults.toList()
+        else searchResults.filter { it.provider == providerFilter }
+    }
 
     fun runSearch(query: String) {
         val q = query.trim()
@@ -89,8 +96,7 @@ fun LxyyNativeScreen(
                 val seenKeys = HashSet<String>()
                 client.searchStream(q).collect { batch ->
                     for (item in batch) {
-                        val key = "${item.source}-${item.id}"
-                        if (seenKeys.add(key)) {
+                        if (seenKeys.add(item.uniqueKey)) {
                             searchResults.add(item)
                         }
                     }
@@ -148,13 +154,13 @@ fun LxyyNativeScreen(
                 }
                 Column {
                     Text(
-                        text = "洛雪TV · 纯原生直连",
+                        text = "跨站聚合直连 · 洛雪TV + 西瓜影视",
                         color = Color.White,
                         fontSize = 23.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "流式并发聚合 mj(4K60帧) / 360zy / jl / ikun / dytt，先到先显",
+                        text = "同时并发搜索 洛雪(mj/360zy/jl/ik/dytt) 与 西瓜影视，先到先显",
                         color = Color(0xFF94A3B8),
                         fontSize = 12.sp
                     )
@@ -182,11 +188,11 @@ fun LxyyNativeScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Search bar
+        // Search bar + provider filter
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedTextField(
                 value = keyword,
@@ -208,6 +214,23 @@ fun LxyyNativeScreen(
 
             Button(onClick = { runSearch(keyword) }) {
                 Text("搜索")
+            }
+
+            listOf<Pair<String, VodProvider?>>(
+                "全部" to null,
+                "洛雪TV" to VodProvider.LXYY,
+                "西瓜影视" to VodProvider.KANMOVIE
+            ).forEach { (label, target) ->
+                val selected = providerFilter == target
+                Button(
+                    onClick = { providerFilter = target },
+                    colors = ButtonDefaults.colors(
+                        containerColor = if (selected) Color(0xFF2563EB) else Color(0xFF1E293B),
+                        focusedContainerColor = Color(0xFF3B82F6)
+                    )
+                ) {
+                    Text(label, fontSize = 12.sp)
+                }
             }
         }
 
@@ -251,7 +274,7 @@ fun LxyyNativeScreen(
                     onPlayStream("${detail.name} · $epName", url)
                 }
             )
-        } else if (statusMessage != null && searchResults.isEmpty()) {
+        } else if (statusMessage != null && filteredResults.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(text = statusMessage!!, color = Color(0xFFFBBF24), fontSize = 15.sp)
             }
@@ -264,16 +287,21 @@ fun LxyyNativeScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(
-                    items = searchResults,
-                    key = { "${it.source}-${it.id}" },
-                    contentType = { "lxyy_vod" }
+                    items = filteredResults,
+                    key = { it.uniqueKey },
+                    contentType = { "aggregated_vod" }
                 ) { vod ->
+                    val isLxyy = vod.provider == VodProvider.LXYY
+                    val tagText = "${vod.provider.displayName} · ${vod.sourceName}"
+                    val tagColor = if (isLxyy) Color(0xFF38BDF8) else Color(0xFFF472B6)
+                    val tagBg = if (isLxyy) Color(0x330284C7) else Color(0x33DB2777)
+
                     Card(
                         onClick = {
                             scope.launch {
                                 isDetailLoading = true
                                 statusMessage = null
-                                val detail = client.fetchDetail(vod.source, vod.id)
+                                val detail = client.fetchDetail(vod)
                                 isDetailLoading = false
                                 if (detail != null && detail.groups.isNotEmpty()) {
                                     selectedDetail = detail
@@ -314,11 +342,14 @@ fun LxyyNativeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = vod.sourceName,
-                                    color = Color(0xFF38BDF8),
+                                    text = tagText,
+                                    color = tagColor,
                                     fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
-                                        .background(Color(0x330284C7), RoundedCornerShape(4.dp))
+                                        .weight(1f, fill = false)
+                                        .background(tagBg, RoundedCornerShape(4.dp))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                                 Text(
@@ -340,7 +371,7 @@ fun LxyyNativeScreen(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun DetailEpisodesPanel(
-    detail: LxyyVodDetail,
+    detail: UnifiedVodDetail,
     onPlayEpisode: (epName: String, url: String) -> Unit
 ) {
     var selectedGroupIndex by remember(detail) { mutableIntStateOf(0) }
@@ -376,7 +407,6 @@ private fun DetailEpisodesPanel(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Line / group switcher when multiple groups exist
         Row(
             modifier = Modifier
                 .fillMaxWidth()

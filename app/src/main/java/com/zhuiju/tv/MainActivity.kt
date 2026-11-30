@@ -45,9 +45,28 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(
                             uiState = uiState,
                             onRefresh = { mainViewModel.refresh() },
+                            onOpenAggregatedSearch = {
+                                val targetSite = uiState.allSites.firstOrNull {
+                                    it.url.contains("tv.lxyy.club", ignoreCase = true)
+                                } ?: OnlineVideoSite(
+                                    id = "aggregated",
+                                    name = "聚合直连",
+                                    url = "https://tv.lxyy.club/",
+                                    summary = "",
+                                    tags = emptyList(),
+                                    stars = 5,
+                                    cleanScore = 5.0,
+                                    status = "reachable",
+                                    responseMs = null,
+                                    featured = true
+                                )
+                                route = ScreenRoute.LxyyNative(targetSite)
+                            },
                             onSelectFilter = { filter -> mainViewModel.selectFilter(filter) },
                             onSelectSite = { site ->
-                                if (site.url.contains("tv.lxyy.club", ignoreCase = true)) {
+                                val supported = site.url.contains("tv.lxyy.club", ignoreCase = true) ||
+                                    site.url.contains("kanmovie.com", ignoreCase = true)
+                                if (supported) {
                                     mainViewModel.recordVisit(site.id)
                                     route = ScreenRoute.LxyyNative(site)
                                 } else {

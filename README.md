@@ -11,9 +11,9 @@
    * 通过 `WorkManager`（`DailySyncWorker`）每 24 小时后台自动同步；支持一键「手动刷新」与 6 小时本地缓存防抖。
    * 内置 **GitHub Raw / jsDelivr CDN / 反代镜像** 多源自动切换，并记忆上次成功镜像。
 
-2. **纯原生规则解析（当前已适配：洛雪TV `tv.lxyy.club`）**
+2. **跨站聚合纯原生直连（已适配：洛雪TV `tv.lxyy.club` + 西瓜影视 `kanmovie.com.cn`）**
    * 自动拉取今日热榜（`/api/ranking.php`），支持关键词搜索及热榜标签一键搜片。
-   * 并发聚合 `mj (4K60帧)`、`360zy`、`jl`、`ik`、`dytt` 五个直连源，直接提取 `.m3u8` 剧集地址，免网页、无广告弹窗。
+   * 通过 `AggregatedVodClient` 流式并发聚合 **洛雪TV**（`mj`/`360zy`/`jl`/`ik`/`dytt`）与 **西瓜影视**（`/api/suggest` & `/api/detail-snapshot`），先到先显，支持按来源筛选与多线路切换，直接提取 `.m3u8` 播放。
 
 3. **Media3 (ExoPlayer) 原生全屏播放**
    * 选集后直接调用 `Media3 ExoPlayer` 全屏硬解播放，支持错误恢复与「重试播放 / 返回选集」。

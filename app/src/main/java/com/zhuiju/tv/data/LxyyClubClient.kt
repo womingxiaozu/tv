@@ -64,35 +64,6 @@ data class LxyyDetailRaw(
     val episodes: List<LxyyEpisodeGroup> = emptyList()
 )
 
-@Serializable
-data class LxyyEpisodeGroup(
-    val group: String = "",
-    val episodes: List<LxyyEpisode> = emptyList()
-)
-
-@Serializable
-data class LxyyEpisode(
-    val name: String = "",
-    val url: String = ""
-)
-
-data class LxyyVodItem(
-    val id: String,
-    val name: String,
-    val source: String,
-    val sourceName: String,
-    val remarks: String,
-    val type: String
-)
-
-data class LxyyVodDetail(
-    val name: String,
-    val actor: String,
-    val area: String,
-    val content: String,
-    val groups: List<LxyyEpisodeGroup>
-)
-
 object LxyyParser {
 
     private fun JsonElement?.asIdString(): String {
@@ -106,7 +77,7 @@ object LxyyParser {
         }.getOrDefault(emptyList())
     }
 
-    fun parseSearch(raw: String): List<LxyyVodItem> {
+    fun parseSearch(raw: String): List<UnifiedVodItem> {
         val resp = runCatching {
             ResourceParser.json.decodeFromString<LxyySearchResponse>(raw)
         }.getOrNull() ?: return emptyList()
@@ -114,9 +85,10 @@ object LxyyParser {
         return resp.results.mapNotNull { item ->
             val idStr = item.id.asIdString()
             if (idStr.isBlank() || item.name.isBlank()) return@mapNotNull null
-            LxyyVodItem(
+            UnifiedVodItem(
                 id = idStr,
                 name = item.name,
+                provider = VodProvider.LXYY,
                 source = item.source,
                 sourceName = item.sourceName.ifBlank { item.source },
                 remarks = item.remarks,
@@ -125,7 +97,7 @@ object LxyyParser {
         }
     }
 
-    fun parseDetail(raw: String): LxyyVodDetail? {
+    fun parseDetail(raw: String): UnifiedVodDetail? {
         val resp = runCatching {
             ResourceParser.json.decodeFromString<LxyyDetailResponse>(raw)
         }.getOrNull() ?: return null
@@ -141,7 +113,7 @@ object LxyyParser {
             .replace(Regex("<[^>]+>"), "")
             .trim()
 
-        return LxyyVodDetail(
+        return UnifiedVodDetail(
             name = first.name,
             actor = first.actor,
             area = first.area,
@@ -154,10 +126,8 @@ object LxyyParser {
 class LxyyClubClient {
 
     private val baseUrl = "https://tv.lxyy.club"
-    // Ordered by quality/speed; each source streams results independently
     private val directSources = listOf("mj", "360zy", "jl", "ik", "dytt")
 
-    // Fast-fail client for interactive search so one slow source never blocks UI
     private val fastClient = NetworkClient.okHttp.newBuilder()
         .callTimeout(6, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
@@ -168,11 +138,7 @@ class LxyyClubClient {
         LxyyParser.parseRanking(raw).take(12)
     }
 
-    /**
-     * Streams search results per source as soon as each source responds,
-     * avoiding waiting for the slowest source.
-     */
-    fun searchStream(keyword: String): Flow<List<LxyyVodItem>> = channelFlow {
+    fun searchStream(keyword: String): Flow<List<UnifiedVodItem>> = channelFlow {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty()) return@channelFlow
         val encoded = URLEncoder.encode(trimmed, "UTF-8")
@@ -191,7 +157,7 @@ class LxyyClubClient {
         }
     }
 
-    suspend fun fetchDetail(source: String, id: String): LxyyVodDetail? = withContext(Dispatchers.IO) {
+    suspend fun fetchDetail(source: String, id: String): UnifiedVodDetail? = withContext(Dispatchers.IO) {
         val url = "$baseUrl/api/proxy.php?action=detail&source=$source&id=$id"
         val raw = getText(url) ?: return@withContext null
         LxyyParser.parseDetail(raw)

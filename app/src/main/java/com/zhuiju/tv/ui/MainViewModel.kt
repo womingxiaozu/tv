@@ -109,7 +109,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showUnsupportedNotice(siteName: String) {
         _uiState.update {
-            it.copy(errorMessage = "「$siteName」暂未适配纯原生解析规则，目前仅「洛雪TV」支持原生直连")
+            it.copy(errorMessage = "「$siteName」暂未适配纯原生规则，当前支持「洛雪TV」与「西瓜影视」聚合直连")
         }
     }
 
