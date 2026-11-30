@@ -167,7 +167,7 @@ class LxyyClubClient {
         return try {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .header("User-Agent", TvRuntimeConfig.userAgent)
                 .header("Referer", "$baseUrl/")
                 .build()
             fastClient.newCall(request).execute().use { resp ->

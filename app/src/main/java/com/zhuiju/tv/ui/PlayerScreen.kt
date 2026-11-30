@@ -52,6 +52,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import com.zhuiju.tv.data.TvRuntimeConfig
 import kotlinx.coroutines.delay
 
 private val SPEED_OPTIONS = listOf(1.0f, 1.25f, 1.5f, 2.0f)
@@ -74,6 +75,7 @@ fun PlayerScreen(
 
     val exoPlayer = remember(streamUrl, headers) {
         val dataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(TvRuntimeConfig.userAgent)
             .setConnectTimeoutMs(8_000)
             .setReadTimeoutMs(12_000)
             .setAllowCrossProtocolRedirects(true)
@@ -83,12 +85,13 @@ fun PlayerScreen(
                 }
             }
 
+        val bufferCfg = TvRuntimeConfig.bufferProfile
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 15_000,
-                /* maxBufferMs = */ 60_000,
-                /* bufferForPlaybackMs = */ 1_500,
-                /* bufferForPlaybackAfterRebufferMs = */ 3_000
+                /* minBufferMs = */ bufferCfg.minBufferMs,
+                /* maxBufferMs = */ bufferCfg.maxBufferMs,
+                /* bufferForPlaybackMs = */ bufferCfg.playbackMs,
+                /* bufferForPlaybackAfterRebufferMs = */ bufferCfg.rebufferMs
             )
             .setTargetBufferBytes(64 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)

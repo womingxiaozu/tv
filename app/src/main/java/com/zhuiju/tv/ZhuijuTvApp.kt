@@ -7,12 +7,14 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.zhuiju.tv.data.DailySyncWorker
+import com.zhuiju.tv.data.TvSettingsStore
 import java.util.concurrent.TimeUnit
 
 class ZhuijuTvApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        TvSettingsStore(this).loadIntoRuntime()
         scheduleDailySync()
     }
 
