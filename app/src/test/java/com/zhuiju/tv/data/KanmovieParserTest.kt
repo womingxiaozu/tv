@@ -28,8 +28,8 @@ class KanmovieParserTest {
               "actor":"托比·马奎尔",
               "area":"美国",
               "content":"<p>科幻经典</p>",
-              "playFrom":"360zy${'$'}${'$'}备用线路",
-              "playUrl":"第1集${'$'}https://vod.example.com/1.m3u8#第2集${'$'}https://vod.example.com/2.m3u8${'$'}${'$'}正片${'$'}https://cdn.example.com/full.m3u8"
+              "playFrom":"360zy${'$'}${'$'}${'$'}备用线路",
+              "playUrl":"第1集${'$'}https://vod.example.com/1.m3u8#第2集${'$'}https://vod.example.com/2.m3u8${'$'}${'$'}${'$'}正片${'$'}https://cdn.example.com/full.m3u8"
             }}
         """.trimIndent()
         val detail = KanmovieParser.parseDetail(raw)
